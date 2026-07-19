@@ -128,9 +128,9 @@ def route_tool(state: TravelState) -> TravelState:
     
     candidates = state.get("candidate_destinations", [])
     if not candidates:
-        print("[Route Tool] Warning: No candidate_destinations found in state. Defaulting to ['Goa'].")
-        candidates = ["Goa"]
-        state["candidate_destinations"] = candidates
+        print("[Route Tool] Warning: No candidate_destinations found in state. Skipping route calculation.")
+        state["candidates_data"] = []
+        return state
         
     budget = state.get("budget", 20000)
     preferences = [pref.lower() for pref in state.get("preferences", [])]

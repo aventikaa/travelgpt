@@ -16,14 +16,14 @@ class RankingOutput(BaseModel):
     ranked_destinations: List[RankedDestination] = Field(description="List of ranked destinations with scores and reasoning.")
 
 
-def calculate_fallback_score(candidate: dict, budget: float, preferences: List[str]) -> float:
-    # 1. Budget Fit (Max 40 points)
+def calculate_fallback_score(candidate: dict, budget: float, preferences: List[str], days: int) -> float:
+    # 1. Budget Fit (Max 30 points)
     total_cost = candidate.get("total_cost", 0.0)
     if total_cost <= budget:
-        budget_score = 40.0
+        budget_score = 30.0
     else:
         excess_ratio = (total_cost - budget) / budget
-        budget_score = max(0.0, 40.0 - (excess_ratio * 100.0))
+        budget_score = max(0.0, 30.0 - (excess_ratio * 100.0))
         
     # 2. Preference Match (Max 30 points)
     pref_score = 0.0
@@ -31,39 +31,80 @@ def calculate_fallback_score(candidate: dict, budget: float, preferences: List[s
     dest_lower = candidate.get("destination", "").lower()
     
     dest_features = {
-        "goa": ["beaches", "food", "party", "relaxing"],
-        "varkala": ["beaches", "relaxing", "cliff", "nature", "food"],
-        "pondicherry": ["beaches", "food", "heritage", "french", "relaxing"],
-        "gokarna": ["beaches", "temple", "trekking", "relaxing"],
-        "kovalam": ["beaches", "ayurveda", "relaxing"],
-        "udupi": ["temple", "food", "beaches"],
-        "murudeshwar": ["temple", "beach", "statue"]
+        "goa": ["beaches", "food", "party", "relaxing", "nightlife", "adventure", "water sports"],
+        "varkala": ["beaches", "relaxing", "cliff", "nature", "food", "adventure", "temple"],
+        "pondicherry": ["beaches", "food", "heritage", "french", "relaxing", "sightseeing", "culture"],
+        "gokarna": ["beaches", "temple", "trekking", "relaxing", "nature", "adventure"],
+        "kovalam": ["beaches", "ayurveda", "relaxing", "nature", "sightseeing"],
+        "udupi": ["temple", "food", "beaches", "culture", "sightseeing"],
+        "murudeshwar": ["temple", "beach", "statue", "sightseeing", "scuba diving"]
     }
     
-    features = dest_features.get(dest_lower, ["beaches", "sightseeing"])
-    for pref in preferences:
-        pref_clean = pref.lower().strip()
-        if pref_clean in features:
-            matched_prefs.append(pref)
-            
-    if preferences:
-        pref_score = 30.0 * (len(matched_prefs) / len(preferences))
+    features = dest_features.get(dest_lower, ["beaches", "sightseeing", "relaxing", "food"])
+    
+    # Filter out transport-specific keywords from preferences for activity matching
+    activity_prefs = [p for p in preferences if p.lower().strip() not in ["flight", "air", "train", "rail", "bus", "taxi", "cab"]]
+    
+    if activity_prefs:
+        for pref in activity_prefs:
+            pref_clean = pref.lower().strip()
+            if any(pref_clean in f or f in pref_clean for f in features):
+                matched_prefs.append(pref)
+        pref_score = 30.0 * (len(matched_prefs) / len(activity_prefs))
     else:
         pref_score = 30.0
         
-    # 3. Travel Time (Max 20 points)
+    # 3. Travel Time (Max 15 points)
     time_str = candidate.get("travel_time", "6 hours")
     try:
         hours_match = re.findall(r"[-+]?\d*\.\d+|\d+", time_str)
         hours = float(hours_match[0]) if hours_match else 6.0
     except Exception:
         hours = 6.0
-    time_score = max(0.0, 20.0 - (hours * 1.2))
+    time_score = max(0.0, 15.0 - (hours * 1.0))
     
-    # 4. Overall Value (Max 10 points)
-    value_score = 10.0
+    # 4. Transport Mode Fit (Max 15 points)
+    transport_prefs = [p.lower().strip() for p in preferences if p.lower().strip() in ["flight", "air", "train", "rail", "bus", "taxi", "cab"]]
+    mode_lower = candidate.get("transport_mode", "").lower()
     
-    return budget_score + pref_score + time_score + value_score
+    transport_score = 0.0
+    if transport_prefs:
+        matched_transport = False
+        for tp in transport_prefs:
+            if (tp in ["flight", "air"] and mode_lower == "flight") or \
+               (tp in ["train", "rail"] and mode_lower == "train") or \
+               (tp == "bus" and mode_lower == "bus") or \
+               (tp in ["taxi", "cab"] and mode_lower == "taxi"):
+                matched_transport = True
+                break
+        if matched_transport:
+            transport_score = 15.0
+        else:
+            transport_score = 5.0
+    else:
+        # Default convenience scoring
+        if mode_lower == "flight":
+            transport_score = 15.0
+        elif mode_lower == "train":
+            transport_score = 12.0
+        elif mode_lower == "bus":
+            transport_score = 8.0
+        else:
+            transport_score = 10.0
+            
+    # 5. Days vs Travel Time Fit (Max 10 points)
+    round_trip_travel_hours = hours * 2.0
+    total_trip_hours = days * 24.0
+    transit_ratio = round_trip_travel_hours / total_trip_hours
+    
+    if transit_ratio <= 0.15:
+        days_fit_score = 10.0
+    elif transit_ratio >= 0.50:
+        days_fit_score = 0.0
+    else:
+        days_fit_score = 10.0 * (1.0 - (transit_ratio - 0.15) / (0.50 - 0.15))
+        
+    return budget_score + pref_score + time_score + transport_score + days_fit_score
 
 
 def ranking_agent(state: TravelState) -> TravelState:
@@ -71,6 +112,7 @@ def ranking_agent(state: TravelState) -> TravelState:
     
     budget = state.get("budget", 20000)
     preferences = state.get("preferences", [])
+    days = state.get("days", 4)
     rejected = state.get("rejected_destinations") or []
     candidates_data = state.get("candidates_data", [])
     
@@ -94,18 +136,20 @@ def ranking_agent(state: TravelState) -> TravelState:
     system_prompt = (
         "You are an expert travel planner ranking assistant. Your job is to score each travel option based on the user's constraints:\n"
         f"- Budget Limit: {budget} INR\n"
-        f"- Preferences: {preferences}\n\n"
+        f"- Preferences: {preferences}\n"
+        f"- Trip Duration: {days} days\n\n"
         "Here are the details of the available options:\n"
         f"{candidates_info}\n"
         "Score each destination from 0 to 100 based on the following criteria:\n"
-        "1. Budget Fit (Max 40 points): Total cost must be within budget. If it exceeds, give a low score.\n"
-        "2. Preference Match (Max 30 points): Align travel preferences with location activities.\n"
-        "3. Travel Time (Max 20 points): Shorter transit times score higher.\n"
-        "4. Overall Value (Max 10 points): Balanced assessment.\n\n"
+        "1. Budget Fit (Max 30 points): Total cost must be within budget. Penalty is proportional to budget overrun.\n"
+        "2. Preference Match (Max 30 points): Aligns user's preferences with destination activities/features.\n"
+        "3. Travel Time (Max 15 points): Shorter transit times score higher.\n"
+        "4. Transport Mode Fit (Max 15 points): Prefer transit modes matching user's transport preferences, or more convenient ones.\n"
+        "5. Days vs Travel Time Fit (Max 10 points): Short trips with long transit times should be penalized.\n\n"
         "Respond ONLY with a valid JSON object matching this schema:\n"
         "{\n"
         '  "ranked_destinations": [\n'
-        '    {"destination": "Goa", "score": 85.5, "reasoning": "Fits budget and preferences well."}\n'
+        '    {"destination": "Goa", "score": 85.5, "reasoning": "Fits budget, transport preferences, and activities well."}\n'
         '  ]\n'
         "}\n"
         "Do not include any extra text, markdown formatting (like ```json), or explanations."
@@ -166,8 +210,8 @@ def ranking_agent(state: TravelState) -> TravelState:
     if not extracted_success or not ranked_list:
         ranked_list = []
         for c in remaining_candidates:
-            score = calculate_fallback_score(c, budget, preferences)
-            reasoning = f"Rule-based fallback: Total cost is {c['total_cost']} INR. Budget fit, transit mode {c['transport_mode']}, and preferences were evaluated."
+            score = calculate_fallback_score(c, budget, preferences, days)
+            reasoning = f"Rule-based fallback: Total cost is {c['total_cost']} INR. Scored based on budget fit, travel time ({c['travel_time']}), transport ({c['transport_mode']}), preferences, and days ({days})."
             ranked_list.append({
                 "destination": c["destination"],
                 "score": score,

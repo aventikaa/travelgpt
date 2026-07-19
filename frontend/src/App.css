@@ -1,0 +1,27 @@
+body {
+
+  margin: 0;
+
+  background: #121212;
+
+  color: white;
+
+  font-family: Inter, sans-serif;
+
+}
+
+.app {
+
+  max-width: 1000px;
+
+  margin: auto;
+
+  padding: 40px;
+
+}
+
+* {
+
+  box-sizing: border-box;
+
+}

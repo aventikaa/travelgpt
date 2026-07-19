@@ -1,0 +1,21 @@
+.cost {
+
+    margin: 30px 0;
+
+    padding: 20px;
+
+    background: #262626;
+
+    border-radius: 10px;
+
+}
+
+.cost p {
+
+    display: flex;
+
+    justify-content: space-between;
+
+    margin: 8px 0;
+
+}

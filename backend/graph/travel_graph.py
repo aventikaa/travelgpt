@@ -9,7 +9,7 @@ from tools.route_tool import route_tool
 from tools.cost_tool import cost_tool
 from agents.ranking_agent import ranking_agent
 from agents.critic_agent import critic_agent
-from agents.optimizer_agent import reflection_agent
+from agents.reflection_agent import reflection_agent
 from agents.itinerary_agent import itinerary_agent
 
 
@@ -90,8 +90,8 @@ builder.add_edge(
 
 # Conditional edge from reflection
 def route_decision(state: TravelState):
-    if state.get("retry_count", 0) > 5:
-        print("[Graph] Max retries reached (> 5). Forcing END to prevent infinite loop.")
+    if state.get("retry_count", 0) > 3:
+        print("[Graph] Max retries reached (> 3). Forcing END to prevent infinite loop.")
         return "END"
         
     decision = state.get("decision", "REPLAN")
@@ -101,12 +101,18 @@ def route_decision(state: TravelState):
     # Check if there are remaining candidate destinations that haven't been rejected
     candidates = state.get("candidate_destinations") or []
     rejected = state.get("rejected_destinations") or []
-    remaining = [c for c in candidates if c not in rejected]
+    remaining = [c for c in state["candidate_destinations"] if c not in state["rejected_destinations"]]
     
     if remaining:
         print(f"[Graph] Re-routing to 'ranking' to evaluate remaining candidates: {remaining}")
         return "ranking"
     else:
+        # Current batch is exhausted. If no candidate_destinations were generated in the last batch run,
+        # it means all possible candidates are exhausted and we must stop to prevent an infinite loop.
+        if not candidates:
+            print("[Graph] All candidate destinations exhausted. Stopping execution.")
+            return "END"
+            
         print("[Graph] All candidates in current batch rejected. Re-routing to 'destination' for new candidates.")
         return "destination"
 

@@ -1,0 +1,5 @@
+langgraph
+langchain-ollama
+flask
+requests
+pydantic

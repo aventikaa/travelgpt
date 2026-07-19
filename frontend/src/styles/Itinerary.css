@@ -1,0 +1,78 @@
+.itinerary {
+
+    margin-top: 30px;
+
+    padding: 20px;
+
+    border-radius: 10px;
+
+    background: #262626;
+    color: #f3f4f6;
+    line-height: 1.8;
+    font-family: "Inter", sans-serif;
+}
+
+.itinerary h2 {
+    color: #ff7b00;
+    /* Orange accent */
+    margin-bottom: 15px;
+    border-bottom: 2px solid #ff7b00;
+    padding-bottom: 5px;
+    font-weight: 700;
+}
+
+.itinerary h3 {
+    color: #ff9e3b;
+    /* Lighter orange */
+    margin-top: 20px;
+    margin-bottom: 10px;
+    font-weight: 600;
+}
+
+.itinerary ul,
+.itinerary ol {
+    padding-left: 25px;
+    margin: 10px 0;
+}
+
+.itinerary li {
+    margin: 8px 0;
+}
+
+.itinerary strong {
+    color: #ffb85e;
+    /* Light orange for emphasis */
+    font-weight: 600;
+}
+
+.itinerary em {
+    color: #ffb85e;
+    font-style: italic;
+}
+
+.itinerary a {
+    color: #ffb85e;
+    text-decoration: none;
+    transition: color 0.3s;
+}
+
+.itinerary a:hover {
+    color: #ff9e3b;
+    text-decoration: underline;
+}
+
+/* Optional: Responsive adjustments */
+@media (max-width: 768px) {
+    .itinerary {
+        margin-top: 20px;
+        padding: 15px;
+    }
+
+    .itinerary h2 {
+        font-size: 1.4em;
+    }
+
+    .itinerary h3 {
+        font-size: 1.2em;
+    }
+}
